@@ -68,6 +68,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.drbaysinger.metabot.meta.ExifTags
 import com.drbaysinger.metabot.meta.Group
+import com.drbaysinger.metabot.meta.Iptc
+import android.content.ClipboardManager
+import android.content.Context
 import com.drbaysinger.metabot.meta.MetaTag
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -80,6 +83,7 @@ fun MetabotScreen(vm: MetabotViewModel) {
     var about by remember { mutableStateOf(false) }
     var editing by rememberSaveable { mutableStateOf<String?>(null) }
     var locationDialog by remember { mutableStateOf(false) }
+    var linkDialog by remember { mutableStateOf(false) }
 
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { vm.addUris(it) }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
@@ -99,11 +103,12 @@ fun MetabotScreen(vm: MetabotViewModel) {
         else Spacer(Modifier.height(4.dp))
 
         if (vm.photos.isEmpty()) {
-            EmptyState(t) { pick.launch(arrayOf("image/*")) }
+            EmptyState(t, onLink = { linkDialog = true }) { pick.launch(arrayOf("image/*")) }
         } else {
             Content(
                 vm = vm,
                 onPick = { pick.launch(arrayOf("image/*")) },
+                onLink = { linkDialog = true },
                 onExport = { export.launch(vm.exportFileName()) },
                 onShare = { vm.shareIntent()?.let(context::startActivity) },
                 onMap = { lat, lon ->
@@ -119,6 +124,7 @@ fun MetabotScreen(vm: MetabotViewModel) {
     if (about) AboutDialog { about = false }
     editing?.let { tag -> EditDialog(vm, tag) { editing = null } }
     if (locationDialog) LocationDialog(vm) { locationDialog = false }
+    if (linkDialog) LinkDialog(vm) { linkDialog = false }
 }
 
 @Composable
@@ -142,7 +148,7 @@ private fun TopBar(vm: MetabotViewModel, onAbout: () -> Unit) {
 }
 
 @Composable
-private fun EmptyState(t: L10n, onPick: () -> Unit) {
+private fun EmptyState(t: L10n, onLink: () -> Unit, onPick: () -> Unit) {
     Column(
         Modifier.fillMaxSize().padding(24.dp),
         verticalArrangement = Arrangement.Center,
@@ -153,6 +159,8 @@ private fun EmptyState(t: L10n, onPick: () -> Unit) {
         Text(t.emptyShare, color = Grey, fontSize = 13.sp, modifier = Modifier.padding(top = 8.dp))
         Spacer(Modifier.height(28.dp))
         Primary(t.pick, Modifier.fillMaxWidth(), onClick = onPick)
+        Spacer(Modifier.height(10.dp))
+        Secondary(t.fromLink, Modifier.fillMaxWidth(), onClick = onLink)
     }
 }
 
@@ -160,6 +168,7 @@ private fun EmptyState(t: L10n, onPick: () -> Unit) {
 private fun Content(
     vm: MetabotViewModel,
     onPick: () -> Unit,
+    onLink: () -> Unit,
     onExport: () -> Unit,
     onShare: () -> Unit,
     onMap: (Double, Double) -> Unit,
@@ -175,9 +184,12 @@ private fun Content(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         item {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Secondary(t.pick, Modifier.weight(1f), enabled, onClick = onPick)
-                Primary(t.stripAll(vm.photos.size), Modifier.weight(1f), enabled, onClick = vm::stripAll)
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Secondary(t.pick, Modifier.weight(1f), enabled, onClick = onPick)
+                    Secondary(t.fromLink, Modifier.weight(1f), enabled, onClick = onLink)
+                }
+                Primary(t.stripAll(vm.photos.size), Modifier.fillMaxWidth(), enabled, onClick = vm::stripAll)
             }
         }
         item { ModeRow(vm) }
@@ -369,7 +381,8 @@ private fun EditDialog(vm: MetabotViewModel, tag: String, onClose: () -> Unit) {
     val t = vm.text
     val original = vm.info?.tags?.firstOrNull { it.tag == tag }
     val structural = tag in ExifTags.structural
-    val readOnly = structural || original?.binary == true || tag == "Xmp" || tag == "MakerNote"
+    val iptc = tag.startsWith(Iptc.PREFIX)
+    val readOnly = iptc || structural || original?.binary == true || tag == "Xmp" || tag == "MakerNote"
     val isDate = ExifTags.isDate(tag) && tag != "GPSDateStamp"
     var value by remember { mutableStateOf(vm.edits[tag] ?: original?.value ?: "") }
     var error by remember { mutableStateOf<String?>(null) }
@@ -383,7 +396,8 @@ private fun EditDialog(vm: MetabotViewModel, tag: String, onClose: () -> Unit) {
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
                 if (readOnly) {
-                    Text(if (structural) t.structural else t.readOnly, color = Muted, fontSize = 13.sp)
+                    Text(if (iptc) t.iptcReadOnly else if (structural) t.structural else t.readOnly, color = Muted, fontSize = 13.sp)
+                    if (original?.value?.contains("FBMD") == true) Text(t.fbmd, color = Gold, fontSize = 13.sp, modifier = Modifier.padding(top = 6.dp))
                     if (original != null && !original.binary) Text(
                         original.value.take(5000),
                         fontFamily = FontFamily.Monospace, fontSize = 12.sp, modifier = Modifier.padding(top = 8.dp),
@@ -417,7 +431,7 @@ private fun EditDialog(vm: MetabotViewModel, tag: String, onClose: () -> Unit) {
         },
         dismissButton = {
             Row {
-                if (original != null && !structural) TextButton(onClick = { vm.setTag(tag, null); onClose() }) {
+                if (original != null && !structural && !iptc) TextButton(onClick = { vm.setTag(tag, null); onClose() }) {
                     Text(t.delete, color = Danger)
                 }
                 TextButton(onClick = onClose) { Text(t.cancel, color = Muted) }
@@ -456,6 +470,41 @@ private fun LocationDialog(vm: MetabotViewModel, onClose: () -> Unit) {
                 if (a == null || b == null || a !in -90.0..90.0 || b !in -180.0..180.0) error = true
                 else { vm.setLocation(a, b); onClose() }
             }) { Text(t.save, color = Accent) }
+        },
+        dismissButton = { TextButton(onClick = onClose) { Text(t.cancel, color = Muted) } },
+    )
+}
+
+@Composable
+private fun LinkDialog(vm: MetabotViewModel, onClose: () -> Unit) {
+    val t = vm.text
+    val context = LocalContext.current
+    fun clip(): String {
+        val cb = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        return cb.primaryClip?.takeIf { it.itemCount > 0 }?.getItemAt(0)?.coerceToText(context)?.toString()?.trim().orEmpty()
+    }
+    var link by remember { mutableStateOf(clip().takeIf { it.startsWith("http", true) } ?: "") }
+    AlertDialog(
+        onDismissRequest = onClose,
+        containerColor = Surface,
+        titleContentColor = Text,
+        textContentColor = Text,
+        title = { Text(t.linkTitle, fontWeight = FontWeight.Bold) },
+        text = {
+            Column {
+                OutlinedTextField(
+                    link, { link = it },
+                    label = { Text(t.linkHint) },
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                TextButton(onClick = { link = clip() }) { Text(t.paste, color = Accent) }
+                Text(t.socialNote, color = Muted, fontSize = 12.sp)
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { vm.openUrl(link); onClose() }, enabled = link.isNotBlank()) { Text(t.open, color = Accent) }
         },
         dismissButton = { TextButton(onClick = onClose) { Text(t.cancel, color = Muted) } },
     )

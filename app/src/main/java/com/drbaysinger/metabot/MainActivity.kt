@@ -37,8 +37,13 @@ class MainActivity : ComponentActivity() {
         handleShare(intent)
     }
 
-    /** Photos shared from the gallery or another app. */
+    /** Photos shared from the gallery or another app; a shared link is downloaded. */
     private fun handleShare(intent: Intent?) {
+        if (intent?.action == Intent.ACTION_SEND && intent.type == "text/plain") {
+            val text = intent.getStringExtra(Intent.EXTRA_TEXT).orEmpty()
+            Regex("""https?://\S+""").find(text)?.let { vm.openUrl(it.value) }
+            return
+        }
         val uris: List<Uri> = when (intent?.action) {
             Intent.ACTION_SEND -> listOfNotNull(IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java))
             Intent.ACTION_SEND_MULTIPLE ->

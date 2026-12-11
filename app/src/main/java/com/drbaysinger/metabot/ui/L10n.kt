@@ -6,6 +6,25 @@ class L10n(val bulgarian: Boolean) {
     private fun t(bg: String, en: String) = if (bulgarian) bg else en
 
     val pick = t("Избери снимки", "Pick photos")
+    val fromLink = t("От линк", "From link")
+    val linkTitle = t("Снимка от интернет", "Photo from the web")
+    val linkHint = t("Линк към снимка или страница", "Link to a photo or a page")
+    val paste = t("Постави", "Paste")
+    val open = t("Отвори", "Open")
+    val socialNote = t(
+        "Facebook, Instagram, Messenger, WhatsApp, Viber и X изтриват GPS, камерата и датата при качване. Пълни метаданни има в директни линкове към файлове, Google Drive, Dropbox, Flickr (оригинал) и сайтове.",
+        "Facebook, Instagram, Messenger, WhatsApp, Viber and X remove GPS, camera and date on upload. Full metadata survives in direct file links, Google Drive, Dropbox, Flickr (original) and websites.",
+    )
+    val noImage = t("Не намерих снимка на този линк (може да иска вход).", "No photo found at this link (it may need a login).")
+    val tooBig = t("Файлът е по-голям от 60 MB.", "The file is larger than 60 MB.")
+    val iptcReadOnly = t(
+        "IPTC полетата само се показват. Изтриват се с „Изтрий всички метаданни“.",
+        "IPTC fields are shown only. They are removed with \"Remove all metadata\".",
+    )
+    val fbmd = t(
+        "Код, който Facebook добавя при качване (FBMD). Не съдържа лични данни, но издава, че снимката е минала през Facebook.",
+        "A code Facebook adds on upload (FBMD). It holds no personal data, but shows the photo went through Facebook.",
+    )
     val emptyTitle = t("Метаданни на снимки", "Photo metadata")
     val emptyBody = t(
         "Избери една или повече снимки, за да видиш, промениш или изтриеш метаданните им: дата, камера, GPS, автор и др.",
@@ -73,6 +92,7 @@ class L10n(val bulgarian: Boolean) {
         Group.DATE -> t("Дата и час", "Date & time")
         Group.GPS -> "GPS"
         Group.AUTHOR -> t("Автор и описание", "Author & description")
+        Group.IPTC -> "IPTC"
         Group.IMAGE -> t("Изображение", "Image")
         Group.OTHER -> t("Други", "Other")
     }

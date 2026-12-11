@@ -14,7 +14,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.core.content.FileProvider
+import com.drbaysinger.metabot.meta.Downloader
 import com.drbaysinger.metabot.meta.ExifTags
+import com.drbaysinger.metabot.meta.NoImageException
+import com.drbaysinger.metabot.meta.TooBigException
+import java.io.File
 import com.drbaysinger.metabot.meta.MetaReader
 import com.drbaysinger.metabot.meta.MetaWriter
 import com.drbaysinger.metabot.meta.PhotoInfo
@@ -88,6 +93,30 @@ class MetabotViewModel(app: Application) : AndroidViewModel(app) {
             select(photos.indexOfFirst { it.uri == (items.firstOrNull()?.uri ?: uris.first()) })
         }
     }
+
+    /** Downloads a photo (or the photo a web page shows) into the cache and opens it. */
+    fun openUrl(link: String) {
+        if (link.isBlank()) return
+        work {
+            val uri = try {
+                withContext(Dispatchers.IO) {
+                    val d = Downloader.fetch(link)
+                    val dir = File(ctx.cacheDir, "downloads/${System.currentTimeMillis()}").apply { mkdirs() }
+                    val file = File(dir, d.name).apply { writeBytes(d.bytes) }
+                    FileProvider.getUriForFile(ctx, "${ctx.packageName}.files", file)
+                }
+            } catch (e: NoImageException) {
+                message = text.noImage
+                return@work
+            } catch (e: TooBigException) {
+                message = text.tooBig
+                return@work
+            }
+            addUris(listOf(uri))
+        }
+    }
+
+    private fun isDownloaded(uri: Uri) = uri.authority == "${ctx.packageName}.files"
 
     fun select(index: Int) {
         if (index !in photos.indices) return
@@ -206,7 +235,7 @@ class MetabotViewModel(app: Application) : AndroidViewModel(app) {
     private fun output(item: PhotoItem, data: Processed, suffix: String): Out {
         val t = text
         var note: String? = null
-        if (overwrite) {
+        if (overwrite && !isDownloaded(item.uri)) {
             if (data.converted) note = t.converted
             else if (Storage.overwrite(ctx, item.uri, data.bytes)) return Out(item.uri, item.name, t.overwritten)
             else note = t.overwriteFailed

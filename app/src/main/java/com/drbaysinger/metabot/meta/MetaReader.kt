@@ -8,7 +8,7 @@ import androidx.exifinterface.media.ExifInterface
 import java.io.File
 import java.lang.reflect.Modifier
 
-enum class Group { CAMERA, DATE, GPS, AUTHOR, IMAGE, OTHER }
+enum class Group { CAMERA, DATE, GPS, AUTHOR, IPTC, IMAGE, OTHER }
 
 data class MetaTag(
     val tag: String,
@@ -69,6 +69,7 @@ object ExifTags {
     )
 
     fun group(tag: String): Group = when {
+        tag.startsWith(Iptc.PREFIX) -> Group.IPTC
         tag.startsWith("GPS") -> Group.GPS
         tag.contains("DateTime") || tag.startsWith("SubSec") || tag.startsWith("OffsetTime") -> Group.DATE
         tag in camera -> Group.CAMERA
@@ -95,6 +96,9 @@ object MetaReader {
                     tags += MetaTag(tag, raw.trimEnd('\u0000', ' '), ExifTags.group(tag), binary, count)
                 }
             }
+            runCatching { Iptc.read(bytes) }.getOrDefault(emptyList()).forEach { (tag, value) ->
+                tags += MetaTag(tag, value, Group.IPTC, false, value.length)
+            }
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
             BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
             return PhotoInfo(
@@ -102,7 +106,7 @@ object MetaReader {
                 fileSize = bytes.size.toLong(),
                 width = bounds.outWidth,
                 height = bounds.outHeight,
-                tags = tags.sortedWith(compareBy({ it.group.ordinal }, { it.tag })),
+                tags = tags.sortedWith(compareBy<MetaTag>({ it.group.ordinal }).thenBy { if (it.group == Group.IPTC) "" else it.tag }),
                 latLong = exif?.latLong,
                 preview = decodePreview(bytes, 1280, exif),
             )
