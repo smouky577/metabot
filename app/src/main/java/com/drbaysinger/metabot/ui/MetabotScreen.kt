@@ -13,6 +13,9 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -279,14 +282,19 @@ private fun Content(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun ModeRow(vm: MetabotViewModel) {
     val t = vm.text
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+    // Chips and the checkbox wrap onto a second line on narrow screens.
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.Center,
+        itemVerticalAlignment = Alignment.CenterVertically,
+    ) {
         Chip(t.asCopy, !vm.overwrite) { vm.setOverwriteMode(false) }
         Chip(t.overwrite, vm.overwrite) { vm.setOverwriteMode(true) }
-        Spacer(Modifier.weight(1f))
-        Row(Modifier.clickable(onClick = vm::toggleKeepOrientation), verticalAlignment = Alignment.CenterVertically) {
+        Row(Modifier.clip(RoundedCornerShape(50)).clickable(onClick = vm::toggleKeepOrientation).padding(end = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Checkbox(
                 vm.keepOrientation, { vm.toggleKeepOrientation() },
                 colors = CheckboxDefaults.colors(checkedColor = Accent, checkmarkColor = OnAccent, uncheckedColor = Grey),
@@ -522,19 +530,21 @@ private fun Modifier.cardBg(border: Color? = null): Modifier = this
 private fun Primary(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     Button(
         onClick = onClick, enabled = enabled, modifier = modifier.height(48.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp),
         colors = ButtonDefaults.buttonColors(containerColor = Accent, contentColor = OnAccent),
         shape = RoundedCornerShape(12.dp),
-    ) { Text(label, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    ) { Text(label, fontWeight = FontWeight.Bold, maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 15.sp)) }
 }
 
 @Composable
 private fun Secondary(label: String, modifier: Modifier = Modifier, enabled: Boolean = true, onClick: () -> Unit) {
     OutlinedButton(
         onClick = onClick, enabled = enabled, modifier = modifier.height(44.dp),
+        contentPadding = PaddingValues(horizontal = 12.dp),
         border = BorderStroke(1.dp, Line),
         colors = ButtonDefaults.outlinedButtonColors(containerColor = Card, contentColor = Text),
         shape = RoundedCornerShape(12.dp),
-    ) { Text(label, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    ) { Text(label, fontWeight = FontWeight.SemiBold, maxLines = 1, autoSize = TextAutoSize.StepBased(minFontSize = 10.sp, maxFontSize = 15.sp)) }
 }
 
 @Composable
