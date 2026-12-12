@@ -40,6 +40,8 @@ class L10n(val bulgarian: Boolean) {
     val exportJson = t("Експорт JSON", "Export JSON")
     val copy = t("Копирай", "Copy")
     val share = t("Сподели", "Share")
+    val settings = t("Настройки", "Settings")
+    val actions = t("Действия", "Actions")
     val asCopy = t("Като копие", "As a copy")
     val overwrite = t("Върху оригинала", "Overwrite")
     val keepOrientation = t("Запази завъртането", "Keep orientation")

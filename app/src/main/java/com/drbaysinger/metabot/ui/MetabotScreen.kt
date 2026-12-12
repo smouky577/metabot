@@ -169,6 +169,9 @@ private fun EmptyState(t: L10n, onLink: () -> Unit, onPick: () -> Unit) {
     }
 }
 
+private const val SETTINGS = "settings"
+private const val ACTIONS = "actions"
+
 @Composable
 private fun Content(
     vm: MetabotViewModel,
@@ -183,40 +186,14 @@ private fun Content(
     val t = vm.text
     val info = vm.info
     val enabled = !vm.busy
-    // Collapsed tag groups by default; the open ones stay open when switching photos.
+    // Sections are collapsed by default; the open ones stay open when switching photos.
     var expanded by rememberSaveable { mutableStateOf(setOf<String>()) }
+    fun toggle(section: String) { expanded = if (section in expanded) expanded - section else expanded + section }
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
-        item {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Secondary(t.pick, Modifier.weight(1f), enabled, onClick = onPick)
-                    Secondary(t.fromLink, Modifier.weight(1f), enabled, onClick = onLink)
-                }
-                Primary(t.stripAll(vm.photos.size), Modifier.fillMaxWidth(), enabled, onClick = vm::stripAll)
-            }
-        }
-        item { ModeRow(vm) }
-        if (vm.photos.size > 1) item {
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                itemsIndexed(vm.photos, key = { _, p -> p.uri.toString() }) { i, p ->
-                    val bmp = vm.thumbs[p.uri]
-                    Box(
-                        Modifier
-                            .size(64.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Card)
-                            .border(2.dp, if (i == vm.selected) Accent else Line, RoundedCornerShape(10.dp))
-                            .clickable(enabled = enabled) { vm.select(i) },
-                    ) {
-                        if (bmp != null) Image(bmp.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
-                    }
-                }
-            }
-        }
         item {
             val item = vm.current
             Column(Modifier.cardBg().padding(12.dp)) {
@@ -239,32 +216,72 @@ private fun Content(
                 }
             }
         }
+        if (vm.photos.size > 1) item {
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                itemsIndexed(vm.photos, key = { _, p -> p.uri.toString() }) { i, p ->
+                    val bmp = vm.thumbs[p.uri]
+                    Box(
+                        Modifier
+                            .size(64.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(Card)
+                            .border(2.dp, if (i == vm.selected) Accent else Line, RoundedCornerShape(10.dp))
+                            .clickable(enabled = enabled) { vm.select(i) },
+                    ) {
+                        if (bmp != null) Image(bmp.asImageBitmap(), null, Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    }
+                }
+            }
+        }
+        item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Secondary(t.pick, Modifier.weight(1f), enabled, onClick = onPick)
+                Secondary(t.fromLink, Modifier.weight(1f), enabled, onClick = onLink)
+            }
+        }
+        if (info != null) item {
+            Button(
+                onClick = vm::stripCurrent, enabled = enabled, modifier = Modifier.fillMaxWidth().height(48.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = Danger, contentColor = Color.White),
+                shape = RoundedCornerShape(12.dp),
+            ) { Text(t.strip, fontWeight = FontWeight.Bold) }
+        }
+        // With a single photo this would do the same as the red button.
+        if (vm.photos.size > 1) item {
+            Primary(t.stripAll(vm.photos.size), Modifier.fillMaxWidth(), enabled, onClick = vm::stripAll)
+        }
+        if (info != null && vm.pendingCount > 0) item {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Primary(t.saveEdits(vm.pendingCount), Modifier.weight(2f), enabled, onClick = vm::saveEdits)
+                Secondary(t.discard, Modifier.weight(1f), enabled, onClick = vm::discardEdits)
+            }
+        }
+        val settingsOpen = SETTINGS in expanded
+        item(key = SETTINGS) {
+            SectionHeader(t.settings, if (vm.overwrite) t.overwrite else t.asCopy, 0, settingsOpen) { toggle(SETTINGS) }
+        }
+        if (settingsOpen) item { ModeRow(vm) }
         if (info != null) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Button(
-                        onClick = vm::stripCurrent, enabled = enabled, modifier = Modifier.fillMaxWidth().height(48.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = Danger, contentColor = Color.White),
-                        shape = RoundedCornerShape(12.dp),
-                    ) { Text(t.strip, fontWeight = FontWeight.Bold) }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Secondary(t.removeGps, Modifier.weight(1f), enabled && info.tags.any { it.group == Group.GPS }, onClick = vm::removeGps)
-                        Secondary(t.share, Modifier.weight(1f), enabled, onClick = onShare)
-                    }
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Secondary(t.exportJson, Modifier.weight(1f), enabled, onClick = onExport)
-                        Secondary(t.copy, Modifier.weight(1f), enabled, onClick = vm::copyToClipboard)
+            val actionsOpen = ACTIONS in expanded
+            item(key = ACTIONS) {
+                SectionHeader(t.actions, "", if (vm.newLocation != null) 1 else 0, actionsOpen) { toggle(ACTIONS) }
+            }
+            if (actionsOpen) {
+                item {
+                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Secondary(t.removeGps, Modifier.weight(1f), enabled && info.tags.any { it.group == Group.GPS }, onClick = vm::removeGps)
+                            Secondary(t.share, Modifier.weight(1f), enabled, onClick = onShare)
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Secondary(t.exportJson, Modifier.weight(1f), enabled, onClick = onExport)
+                            Secondary(t.copy, Modifier.weight(1f), enabled, onClick = vm::copyToClipboard)
+                        }
                     }
                 }
+                item { LocationRow(vm, onMap, onLocation) }
+                item { AddFieldRow(vm, onEdit) }
             }
-            if (vm.pendingCount > 0) item {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Primary(t.saveEdits(vm.pendingCount), Modifier.weight(2f), enabled, onClick = vm::saveEdits)
-                    Secondary(t.discard, Modifier.weight(1f), enabled, onClick = vm::discardEdits)
-                }
-            }
-            item { LocationRow(vm, onMap, onLocation) }
-            item { AddFieldRow(vm, onEdit) }
 
             if (info.tags.isEmpty()) item {
                 Text(t.noMeta, color = Muted, modifier = Modifier.fillMaxWidth().padding(vertical = 24.dp))
@@ -279,12 +296,12 @@ private fun Content(
                 val tags = groups[g] ?: return@forEach
                 val open = g.name in expanded
                 item(key = "h_$g") {
-                    GroupHeader(
+                    SectionHeader(
                         title = t.group(g),
-                        count = tags.size,
+                        trailing = "${tags.size}",
                         edited = tags.count { vm.edits.containsKey(it.tag) },
                         open = open,
-                    ) { expanded = if (open) expanded - g.name else expanded + g.name }
+                    ) { toggle(g.name) }
                 }
                 if (open) items(tags, key = { "t_${it.tag}" }) { tag -> TagRow(vm, tag, enabled) { onEdit(tag.tag) } }
             }
@@ -574,7 +591,7 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
 }
 
 @Composable
-private fun GroupHeader(title: String, count: Int, edited: Int, open: Boolean, onClick: () -> Unit) {
+private fun SectionHeader(title: String, trailing: String, edited: Int, open: Boolean, onClick: () -> Unit) {
     val rotation by animateFloatAsState(if (open) 90f else 0f, label = "arrow")
     Row(
         Modifier
@@ -587,7 +604,7 @@ private fun GroupHeader(title: String, count: Int, edited: Int, open: Boolean, o
         Spacer(Modifier.width(10.dp))
         Text(title, color = Accent, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
         if (edited > 0) Badge("$edited", Gold)
-        Text("$count", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
+        Text(trailing, color = Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
     }
 }
 
