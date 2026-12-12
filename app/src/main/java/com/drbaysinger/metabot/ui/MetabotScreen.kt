@@ -57,7 +57,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
@@ -181,6 +183,8 @@ private fun Content(
     val t = vm.text
     val info = vm.info
     val enabled = !vm.busy
+    // Collapsed tag groups by default; the open ones stay open when switching photos.
+    var expanded by rememberSaveable { mutableStateOf(setOf<String>()) }
     LazyColumn(
         Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
@@ -273,10 +277,16 @@ private fun Content(
             }
             Group.entries.forEach { g ->
                 val tags = groups[g] ?: return@forEach
+                val open = g.name in expanded
                 item(key = "h_$g") {
-                    Text(t.group(g), color = Accent, fontWeight = FontWeight.Bold, fontSize = 14.sp, modifier = Modifier.padding(top = 6.dp))
+                    GroupHeader(
+                        title = t.group(g),
+                        count = tags.size,
+                        edited = tags.count { vm.edits.containsKey(it.tag) },
+                        open = open,
+                    ) { expanded = if (open) expanded - g.name else expanded + g.name }
                 }
-                items(tags, key = { "t_${it.tag}" }) { tag -> TagRow(vm, tag, enabled) { onEdit(tag.tag) } }
+                if (open) items(tags, key = { "t_${it.tag}" }) { tag -> TagRow(vm, tag, enabled) { onEdit(tag.tag) } }
             }
         }
     }
@@ -561,6 +571,24 @@ private fun Chip(label: String, selected: Boolean, onClick: () -> Unit) {
             .clickable(onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 7.dp),
     )
+}
+
+@Composable
+private fun GroupHeader(title: String, count: Int, edited: Int, open: Boolean, onClick: () -> Unit) {
+    val rotation by animateFloatAsState(if (open) 90f else 0f, label = "arrow")
+    Row(
+        Modifier
+            .cardBg(if (edited > 0) Gold else null)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("▶", color = Accent, fontSize = 12.sp, modifier = Modifier.rotate(rotation))
+        Spacer(Modifier.width(10.dp))
+        Text(title, color = Accent, fontWeight = FontWeight.Bold, fontSize = 15.sp, modifier = Modifier.weight(1f))
+        if (edited > 0) Badge("$edited", Gold)
+        Text("$count", color = Muted, fontSize = 13.sp, modifier = Modifier.padding(start = 8.dp))
+    }
 }
 
 @Composable
