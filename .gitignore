@@ -12,3 +12,6 @@ keystore.properties
 *.apk
 /app/release/
 CLAUDE.md
+
+# Claude Code notes (local only)
+handoff*.md
